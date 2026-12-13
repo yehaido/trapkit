@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Zero-dependency MCP stdio server speaking newline-delimited JSON-RPC 2.0.
 // Four tools are exposed; trap_check returns at most one match.
-import crypto from 'node:crypto';
-import { bestMatch, loadTraps, report, writeTrap } from './store.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { bestMatch, loadTraps, report, writeTrap, trapIdFor } from './store.js';
 import { fingerprint, shortKey } from './fingerprint.js';
+import { DATA_TRAPS } from './paths.js';
 
 const SERVER = { name: 'trapkit', version: '0.1.0' };
 
@@ -51,6 +53,7 @@ const TOOLS = [
         kind: { type: 'string', enum: ['runtime', 'api', 'tooling', 'data', 'env'] },
         ecosystem: { type: 'string', description: 'e.g. typescript@5; the trap will not match on another version' },
         scope: { type: 'string', enum: ['repo', 'org', 'public'] },
+        overwrite: { type: 'boolean', description: 'Replace an existing trap that has the same id (default false)' },
       },
       required: ['symptom', 'correct_exit'],
     },
@@ -115,8 +118,23 @@ async function callTool(name, args = {}) {
     if (!trigger.length) {
       return { content: [{ type: 'text', text: 'provide at least one of error_sample / symbol / path_glob' }], isError: true };
     }
+    const id = trapIdFor(trigger);
+    const target = path.join(DATA_TRAPS, `${id}.json`);
+    // Same trigger means the same id: replacing a curated trap by accident is worse than
+    // refusing the write, so an existing file needs an explicit overwrite.
+    if (fs.existsSync(target) && args.overwrite !== true) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `trap ${id} already exists at ${target}; pass overwrite: true to replace it`,
+          },
+        ],
+        isError: true,
+      };
+    }
     const trap = {
-      id: `trap-${crypto.createHash('sha1').update(JSON.stringify(trigger)).digest('hex').slice(0, 6)}`,
+      id,
       kind: args.kind || 'runtime',
       trigger,
       symptom: args.symptom,
@@ -130,7 +148,7 @@ async function callTool(name, args = {}) {
       scope: args.scope || 'repo',
       created_at: new Date().toISOString(),
     };
-    const file = writeTrap(trap);
+    const file = writeTrap(trap, target);
     return text(`wrote ${file}\n${trap.id} ${shortKey(trigger[0].value)}`);
   }
 

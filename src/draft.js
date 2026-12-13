@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DATA_DRAFTS, DATA_REJECTED, DATA_TRAPS, ensureDir, writeText } from './paths.js';
+import { redactPaths } from './fingerprint.js';
 
 // Rejected fingerprints bundled with the package are read-only history; the ones the
 // user rejects are written to DATA_REJECTED.
@@ -93,11 +94,13 @@ export function draftFromCandidates(candidates, opts = {}) {
       status: 'draft',
       kind: 'runtime',
       trigger: inferTriggers(c),
-      symptom: c.error_sample.slice(0, 120),
+      // error_sample is the verbatim transcript line and may carry an absolute path;
+      // a draft can be promoted into a shared library, so it is masked here.
+      symptom: redactPaths(c.error_sample).slice(0, 120),
       wrong_paths: buildWrongPaths(c),
       correct_exit: '',
       fix_hint: c.fix
-        ? `${c.fix.tool} ${c.fix.file || ''} ${c.fix.preview || ''}`.trim().slice(0, 200)
+        ? redactPaths(`${c.fix.tool} ${c.fix.file || ''} ${c.fix.preview || ''}`).trim().slice(0, 200)
         : null,
       occurrences: c.occurrences,
       evidence: {
@@ -128,6 +131,9 @@ export function approveDraft(id, exit, scope = 'repo') {
   trap.status = 'active';
   trap.scope = scope;
   trap.confidence = 0.85;
+  // The transcript reference points at this machine's session store; a trap can leave
+  // the machine, so only the reproducible parts (fingerprint, symptom, exit) travel.
+  trap.evidence = { commit: trap.evidence?.commit || null, transcript: null };
   delete trap.fix_hint;
   delete trap.occurrences;
   delete trap.needs_exit;

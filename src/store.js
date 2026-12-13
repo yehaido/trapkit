@@ -1,10 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { fingerprint } from './fingerprint.js';
 import { DATA_ROOT, DATA_TRAPS, STATS_FILE, ensureDir, writeText } from './paths.js';
 
 export const MATCH_THRESHOLD = 0.5;
+
+const OUTCOMES = new Set(['hit', 'wrong', 'miss']);
+
+// One id scheme for every writer (promote, MCP trap_new): a trap is identified by its
+// primary fingerprint, so the same dead end always lands on the same file.
+export function trapIdFor(trigger) {
+  const primary =
+    trigger.find((t) => t.type === 'error_fingerprint')?.value || JSON.stringify(trigger);
+  return `trap-${crypto.createHash('sha1').update(primary).digest('hex').slice(0, 8)}`;
+}
 
 // traps/ inside the package root, so the MCP server resolves the bundled library
 // no matter which directory it was started from.
@@ -47,7 +58,7 @@ export function loadTraps(cwd = process.cwd()) {
         trap._file = file;
         const st = stats[trap.id];
         if (st && typeof st === 'object') {
-          for (const key of ['hits', 'false_positives', 'confidence', 'updated_at']) {
+          for (const key of ['hits', 'false_positives', 'misses', 'confidence', 'updated_at']) {
             if (st[key] !== undefined) trap[key] = st[key];
           }
         }
@@ -200,6 +211,9 @@ export function bestMatch(ctx, opts = {}) {
 }
 
 export function report(id, outcome) {
+  if (!OUTCOMES.has(outcome)) {
+    throw new Error(`invalid outcome: ${outcome} (expected hit|wrong|miss)`);
+  }
   const trap = loadTraps().find((t) => t.id === id);
   if (!trap) throw new Error(`trap not found: ${id}`);
 
@@ -216,6 +230,10 @@ export function report(id, outcome) {
     // A trap that misfires often loses confidence faster than a clean hit gains it,
     // so a noisy trap falls below the threshold on its own.
     trap.confidence = Math.max(0.05, Number((trap.confidence - (rate > 0.2 ? 0.15 : 0.06)).toFixed(2)));
+  } else {
+    // A miss (the trap did not fire) is worth counting, but it is not evidence that the
+    // trap is wrong: it must not move the confidence.
+    trap.misses = (trap.misses || 0) + 1;
   }
   trap.updated_at = new Date().toISOString();
 
@@ -225,6 +243,7 @@ export function report(id, outcome) {
   stats[trap.id] = {
     hits: trap.hits,
     false_positives: trap.false_positives,
+    misses: trap.misses || 0,
     confidence: trap.confidence,
     updated_at: trap.updated_at,
   };

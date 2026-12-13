@@ -74,6 +74,31 @@ export function firstErrorLine(text) {
   return (fallback || '').trim().slice(0, 400);
 }
 
+// Path masking is shared by normalize() and redactPaths(): the same failure must key
+// identically on Windows and POSIX, and text that leaves the process must not carry
+// local paths.
+function maskPaths(s) {
+  // Absolute paths: drive letter (both separators), UNC and POSIX. The leading
+  // boundary keeps `https://…` from being read as an `s:/` drive path.
+  s = s.replace(/(^|[\s'"`(])[A-Za-z]:[\\/][^\s'"`]+/g, '$1<path>');
+  s = s.replace(/\\\\[^\s'"`]+/g, '<path>');
+  // The boundary is required so the POSIX rule does not eat the tail of the
+  // relative `src/a/b.ts`, which is handled below as a whole path.
+  s = s.replace(/(^|[\s'"`(=])(?:\/[\w.@-]+){2,}/g, '$1<path>');
+  // Relative paths carry no drive letter: Windows `src\a\b.ts` and POSIX
+  // `src/a/b.ts` are the same file and must produce the same key.
+  s = s.replace(/(?:[\w.@-]+\\)+[\w.@-]+/g, '<path>');
+  s = s.replace(/(?:[\w.@-]+\/){2,}[\w.@-]+/g, '<path>');
+  return s;
+}
+
+// Text that is about to be written into a draft or shown to another process: paths are
+// the part that identifies a machine, so they are replaced before anything else.
+export function redactPaths(text) {
+  const s = String(text).replace(ANSI, '').trim();
+  return maskPaths(s).replace(/\s+/g, ' ').slice(0, 200);
+}
+
 export function normalize(text) {
   let s = String(text).replace(ANSI, '').trim();
 
@@ -84,18 +109,8 @@ export function normalize(text) {
   //    character class before it reaches the separator.
   s = s.replace(/^(?:[A-Za-z]:)?[^\s:]*[\\/][^\s:]+:\d+(?::\d+)?\s*[-–—]\s*/, '');
 
-  // 2. Absolute paths: drive letter (both separators), UNC and POSIX. The leading
-  //    boundary keeps `https://…` from being read as an `s:/` drive path.
-  s = s.replace(/(^|[\s'"`(])[A-Za-z]:[\\/][^\s'"`]+/g, '$1<path>');
-  s = s.replace(/\\\\[^\s'"`]+/g, '<path>');
-  //    The boundary is required so the POSIX rule does not eat the tail of the
-  //    relative `src/a/b.ts`, which is handled below as a whole path.
-  s = s.replace(/(^|[\s'"`(=])(?:\/[\w.@-]+){2,}/g, '$1<path>');
-
-  // 3. Relative paths carry no drive letter: Windows `src\a\b.ts` and POSIX
-  //    `src/a/b.ts` are the same file and must produce the same key.
-  s = s.replace(/(?:[\w.@-]+\\)+[\w.@-]+/g, '<path>');
-  s = s.replace(/(?:[\w.@-]+\/){2,}[\w.@-]+/g, '<path>');
+  // 2. Every path form is masked by maskPaths().
+  s = maskPaths(s);
 
   // 4. A position that follows a path is noise as well. The Windows drive rule swallows
   //    it with the path, but the POSIX rule stops at the colon and used to leave ":12:5"

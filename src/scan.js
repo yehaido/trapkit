@@ -36,7 +36,9 @@ function preview(input) {
   if (typeof input.new_string === 'string') bits.push(`new_string(${input.new_string.length} chars)`);
   if (typeof input.content === 'string') bits.push(`content(${input.content.length} chars)`);
   if (input.replace_all === true) bits.push('replace_all');
-  if (typeof input.command === 'string') bits.push(`cmd: ${input.command.slice(0, 60)}`);
+  // Command text can carry tokens and local paths, so only the fact that a command was
+  // used is kept; the draft renders it as a structural marker.
+  if (typeof input.command === 'string') bits.push('cmd');
   return bits.join(' ') || null;
 }
 

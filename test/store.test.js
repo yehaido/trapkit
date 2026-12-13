@@ -1,7 +1,10 @@
+import '../test-support/isolate.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { score, globToRegExp } from '../src/store.js';
+import fs from 'node:fs';
+import { score, globToRegExp, report, loadTraps, trapIdFor } from '../src/store.js';
 import { fingerprint } from '../src/fingerprint.js';
+import { STATS_FILE } from '../src/paths.js';
 
 const ERR = "TypeError: Cannot read properties of null (reading 'split')";
 const fp = fingerprint(ERR).key;
@@ -86,4 +89,28 @@ test('glob supports ** and Windows backslashes', () => {
   const re = globToRegExp('**/*.py');
   assert.ok(re.test('D:/work/a/b.py'.replace(/\\/g, '/')));
   assert.ok(!re.test('D:/work/a/b.ts'));
+});
+
+test('report rejects an unknown outcome instead of silently writing the trap back', () => {
+  assert.throws(() => report('trap-f5d40a', 'hti'), /invalid outcome/);
+});
+
+test('a miss is counted without moving hits or confidence', () => {
+  const before = loadTraps().find((t) => t.id === 'trap-f5d40a');
+  const after = report('trap-f5d40a', 'miss');
+  assert.equal(after.hits, before.hits);
+  assert.equal(after.confidence, before.confidence);
+  assert.ok(after.misses >= 1, `misses=${after.misses}`);
+  const stats = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+  assert.equal(stats['trap-f5d40a'].misses, after.misses);
+});
+
+test('trapIdFor derives one stable id from the primary fingerprint', () => {
+  const a = trapIdFor([
+    { type: 'error_fingerprint', value: 'x|y' },
+    { type: 'symbol', value: 'z' },
+  ]);
+  const b = trapIdFor([{ type: 'error_fingerprint', value: 'x|y' }]);
+  assert.equal(a, b, 'extra triggers must not change the id of the same dead end');
+  assert.match(a, /^trap-[0-9a-f]{8}$/);
 });

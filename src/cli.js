@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { scanFile, mineCandidates, collectTranscripts } from './scan.js';
-import { bestMatch, loadTraps, report, writeTrap, trapDirs } from './store.js';
+import { bestMatch, loadTraps, report, writeTrap, trapDirs, trapIdFor } from './store.js';
+import { DATA_TRAPS } from './paths.js';
 import { preEmptible } from './preempt.js';
 import { installHooks, uninstallHooks } from './install.js';
 import { doctor, verify, hookLatency } from './health.js';
@@ -136,8 +137,14 @@ function doReport() {
     console.error('usage: node src/cli.js report <trap-id> --outcome hit|wrong|miss');
     process.exit(1);
   }
+  if (!['hit', 'wrong', 'miss'].includes(outcome)) {
+    console.error(`--outcome must be one of hit|wrong|miss (got ${outcome})`);
+    process.exit(1);
+  }
   const t = report(id, outcome);
-  console.log(`${t.id} → ${outcome}, hits=${t.hits} wrong=${t.false_positives} conf=${t.confidence}`);
+  console.log(
+    `${t.id} → ${outcome}, hits=${t.hits} wrong=${t.false_positives} misses=${t.misses || 0} conf=${t.confidence}`,
+  );
 }
 
 function doPromote() {
@@ -165,13 +172,21 @@ function doPromote() {
     process.exit(1);
   }
 
+  const trigger = [
+    { type: 'error_fingerprint', value: cand.fingerprint },
+    ...(symbol ? [{ type: 'symbol', value: symbol }] : []),
+  ];
+  const id = trapIdFor(trigger);
+  const target = path.join(DATA_TRAPS, `${id}.json`);
+  if (fs.existsSync(target)) {
+    console.error(`trap ${id} already exists at ${target}; remove it before promoting the same fingerprint again.`);
+    process.exit(1);
+  }
+
   const trap = {
-    id: `trap-${crypto.createHash('sha1').update(cand.fingerprint).digest('hex').slice(0, 6)}`,
+    id,
     kind,
-    trigger: [
-      { type: 'error_fingerprint', value: cand.fingerprint },
-      ...(symbol ? [{ type: 'symbol', value: symbol }] : []),
-    ],
+    trigger,
     symptom: symptom || cand.error_sample,
     wrong_paths: wrong ? [wrong] : [],
     correct_exit: exit,

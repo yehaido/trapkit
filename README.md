@@ -80,7 +80,7 @@ Requires Node ≥ 18. No dependencies, no build step.
 
 ```bash
 git clone <repo-url> trapkit && cd trapkit
-npm test                                    # 55 tests, no network
+npm test                                    # 64 tests, no network
 
 node src/cli.js scan --out candidates.json  # mine your own transcripts
 node src/cli.js draft                       # auto-draft what looks like a dead end
@@ -173,7 +173,7 @@ node src/cli.js verify    # do the traps' evidence still resolve?
 - User data lives outside the package: `TRAPKIT_HOME` (default `~/.trapkit`) holds `traps/`, `drafts/`, `rejected/`, `stats.json` and `events.jsonl`. The installed package directory is never written, so an upgrade cannot delete your traps and a read-only install (npx, Program Files) works.
 - No network calls, no telemetry, no account.
 - `scan` output (`candidates.json`) contains absolute paths and file fragments from your machine. It is gitignored. Don't commit it.
-- Drafts record structure, not content: `old_string(3046 chars)`, never the text itself.
+- Drafts record structure, not content: `old_string(3046 chars)`, never the text itself. The `symptom` is path-masked and a command is kept only as a `cmd` marker, so a draft that gets approved never carries an absolute path or a command line into the shared library.
 - Rejected drafts stay local in `~/.trapkit/rejected/`, because the decision "this is not a dead end" is worth keeping. `reject` writes only the fingerprint and the reason — never paths, commands, previews or session ids. The `rejected/` shipped in this repo is read-only history.
 - `install` only claims hook entries that point at this package's `hook.js`, keeps the first `.bak-trapkit` backup, and `uninstall` removes exactly those entries.
 
@@ -199,9 +199,9 @@ node src/cli.js verify    # do the traps' evidence still resolve?
 }
 ```
 
-`confidence` self-calibrates: `trap_report hit` adds `+0.02`, `wrong` subtracts `0.06` (or `0.15` once the false-positive rate passes 20%). A trap that keeps misfiring eventually drops below the threshold and stops matching.
+`confidence` self-calibrates: `trap_report hit` adds `+0.02`, `wrong` subtracts `0.06` (or `0.15` once the false-positive rate passes 20%). A `miss` is counted separately and never moves the confidence. A trap that keeps misfiring eventually drops below the threshold and stops matching.
 
-`hits`, `false_positives`, `confidence` and `updated_at` are runtime statistics, not trap definition: `trap_report` writes them to `TRAPKIT_HOME/stats.json` (default `~/.trapkit/stats.json`) and `loadTraps()` merges them back by id. Reporting therefore never rewrites a trap file, and the bundled `traps/` is read-only.
+`hits`, `false_positives`, `misses`, `confidence` and `updated_at` are runtime statistics, not trap definition: `trap_report` writes them to `TRAPKIT_HOME/stats.json` (default `~/.trapkit/stats.json`) and `loadTraps()` merges them back by id. Reporting therefore never rewrites a trap file, and the bundled `traps/` is read-only. `approve` drops `evidence.transcript` at the same time, so a trap that leaves the machine keeps only the reproducible parts.
 
 `evidence.transcript` is `null` in the bundled traps: the fingerprint is the part anyone can reproduce, and a private session id would only leak local data. Traps mined on your own machine do carry one, and `verify` re-checks it.
 
