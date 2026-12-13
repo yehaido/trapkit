@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bestMatch, loadTraps, report, writeTrap, trapIdFor } from './store.js';
 import { fingerprint, isLowSignal, shortKey } from './fingerprint.js';
+import { formatHit } from './format.js';
 import { DATA_TRAPS } from './paths.js';
 
 const SERVER = { name: 'trapkit', version: '0.1.0' };
@@ -75,33 +76,27 @@ function text(value) {
   return { content: [{ type: 'text', text: value }] };
 }
 
-function formatHit(hit) {
-  const t = hit.trap;
-  const lines = [
-    `HIT ${t.id} · score ${hit.score.toFixed(2)} · ${hit.reasons.join(', ')}`,
-    `symptom: ${t.symptom}`,
-  ];
-  if (Array.isArray(t.wrong_paths) && t.wrong_paths.length) {
-    lines.push('do not:');
-    for (const p of t.wrong_paths) lines.push(`  - ${p}`);
-  }
-  lines.push(`instead: ${t.correct_exit}`);
-  const ev = t.evidence || {};
-  if (ev.commit || ev.transcript) lines.push(`evidence: ${[ev.commit, ev.transcript].filter(Boolean).join(' ')}`);
-  lines.push('(if this is wrong, call trap_report with outcome=wrong)');
-  return lines.join('\n');
-}
-
 async function callTool(name, args = {}) {
   if (name === 'trap_check') {
+    // path_is_dir traps need the caller's stat() result; the hook passes it, so the MCP
+    // entry point has to do the same or those traps can never match here.
+    let isDir = null;
+    if (args.file) {
+      try {
+        isDir = fs.statSync(args.file).isDirectory();
+      } catch {
+        isDir = null;
+      }
+    }
     const hit = bestMatch({
       error: args.error,
       file: args.file,
       symbol: args.symbol,
       command: args.command,
+      isDir,
     });
     if (!hit) return text('(no trap matched)');
-    return text(formatHit(hit));
+    return text(formatHit(hit, { evidence: true, allWrongPaths: true, reportHint: true, max: 4000 }));
   }
 
   if (name === 'trap_report') {
@@ -188,12 +183,17 @@ async function handle(msg) {
   if (msg.id === undefined || msg.id === null) return; // notifications such as initialized get no reply
 
   switch (msg.method) {
-    case 'initialize':
+    case 'initialize': {
+      // Echo the client's version only when it is one we implement; otherwise answer with
+      // the newest one we do, as the spec requires.
+      const supported = ['2024-11-05', '2025-03-26', '2025-06-18'];
+      const requested = msg.params && msg.params.protocolVersion;
       return reply(msg.id, {
-        protocolVersion: (msg.params && msg.params.protocolVersion) || '2024-11-05',
+        protocolVersion: supported.includes(requested) ? requested : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: SERVER,
       });
+    }
     case 'tools/list':
       return reply(msg.id, { tools: TOOLS });
     case 'tools/call': {

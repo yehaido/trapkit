@@ -7,7 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event post"
+            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event post",
+            "timeout": 10
           }
         ]
       }
@@ -18,7 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event pre"
+            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event pre",
+            "timeout": 10
           }
         ]
       }

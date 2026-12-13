@@ -42,7 +42,12 @@ function positional() {
 async function doScan() {
   const dir = flag('dir', path.join(os.homedir(), '.claude', 'projects'));
   const out = flag('out', 'candidates.json');
-  const min = Number(flag('min', '2'));
+  const minRaw = flag('min', '2');
+  const min = Number(minRaw);
+  if (!Number.isInteger(min) || min < 1) {
+    console.error(`--min must be a positive integer (got ${minRaw})`);
+    process.exit(1);
+  }
 
   if (!fs.existsSync(dir)) {
     console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
@@ -122,7 +127,6 @@ function doCheck() {
   const hit = bestMatch({ error, file, symbol, command });
   if (has('json')) {
     console.log(JSON.stringify(hit ? { hit: true, id: hit.trap.id, score: hit.score, reasons: hit.reasons, trap: hit.trap } : { hit: false }, null, 2));
-    if (!hit) process.exitCode = 0;
     return;
   }
   if (!hit) {
@@ -186,7 +190,7 @@ function doPromote() {
   }
   const cand = candidates[index];
   if (!cand) {
-    console.error(`no candidate at index ${index + 1}`);
+    console.error(`no candidate at index ${index} (indexes start at 0)`);
     process.exit(1);
   }
 
@@ -236,8 +240,15 @@ function doPromote() {
 // before the first attempt, so even the first failure could be avoided.
 async function doReplay() {
   const dir = flag('dir', path.join(os.homedir(), '.claude', 'projects'));
+  if (!fs.existsSync(dir)) {
+    console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
+    process.exit(1);
+  }
   const files = collectTranscripts(dir);
   const sessions = [];
+  // One read of the library for the whole replay: bestMatch() would otherwise reload it
+  // for every error group.
+  const traps = loadTraps();
   for (const file of files) {
     try {
       sessions.push(await scanFile(file));
@@ -274,11 +285,14 @@ async function doReplay() {
 
     for (const g of groups.values()) {
       const input = g.last.input || {};
-      const hit = bestMatch({
-        error: g.last.text,
-        file: input.file_path || input.path || null,
-        command: input.command || null,
-      });
+      const hit = bestMatch(
+        {
+          error: g.last.text,
+          file: input.file_path || input.path || null,
+          command: input.command || null,
+        },
+        { traps },
+      );
       if (hit) {
         intercepted += g.count;
         // The first attempt is usually unavoidable; when the condition is decidable

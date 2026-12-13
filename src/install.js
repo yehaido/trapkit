@@ -29,15 +29,41 @@ function command(event) {
 // same install can be written with either separator and Windows paths vary in case.
 const HOOK_KEY = path.resolve(HOOK).replace(/\\/g, '/').toLowerCase();
 
-function isOurs(entry) {
-  const s = JSON.stringify(entry).replace(/\\\\/g, '/').toLowerCase();
+function isOurHook(hook) {
+  const s = JSON.stringify(hook).replace(/\\\\/g, '/').toLowerCase();
   return s.includes(HOOK_KEY);
 }
 
 function readSettings(file) {
   if (!fs.existsSync(file)) return {};
-  const raw = fs.readFileSync(file, 'utf8').trim();
-  return raw ? JSON.parse(raw) : {};
+  const raw = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
+  if (!raw) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`${file} is not valid JSON (${err.message}); fix it or restore ${file}.bak-trapkit before running install/uninstall.`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${file} must contain a JSON object`);
+  }
+  return parsed;
+}
+
+// Remove only this package's hooks from each entry and drop entries that become empty.
+// Filtering whole entries would delete a command the user added next to ours inside the
+// same matcher entry.
+function stripOurs(entries) {
+  const out = [];
+  let removed = 0;
+  for (const entry of entries) {
+    const hooks = Array.isArray(entry?.hooks) ? entry.hooks : [];
+    const kept = hooks.filter((h) => !isOurHook(h));
+    removed += hooks.length - kept.length;
+    if (hooks.length && !kept.length) continue;
+    out.push(kept.length === hooks.length ? entry : { ...entry, hooks: kept });
+  }
+  return { entries: out, removed };
 }
 
 export function installHooks(opts = {}) {
@@ -49,10 +75,11 @@ export function installHooks(opts = {}) {
   const added = [];
   for (const e of EVENTS) {
     const list = Array.isArray(settings.hooks[e.key]) ? settings.hooks[e.key] : [];
-    const cleaned = list.filter((x) => !isOurs(x)); // idempotent: drop the previous entry
+    const { entries } = stripOurs(list); // idempotent: drop the previous hook
     settings.hooks[e.key] = [
-      ...cleaned,
-      { matcher: e.matcher, hooks: [{ type: 'command', command: command(e.event) }] },
+      ...entries,
+      // timeout bounds a hung hook: the agent waits for this process on every tool call.
+      { matcher: e.matcher, hooks: [{ type: 'command', command: command(e.event), timeout: 10 }] },
     ];
     added.push(`${e.key}(${e.matcher})`);
   }
@@ -80,10 +107,10 @@ export function uninstallHooks() {
   let removed = 0;
   for (const e of EVENTS) {
     if (!Array.isArray(settings.hooks[e.key])) continue;
-    const before = settings.hooks[e.key].length;
-    settings.hooks[e.key] = settings.hooks[e.key].filter((x) => !isOurs(x));
-    removed += before - settings.hooks[e.key].length;
-    if (!settings.hooks[e.key].length) delete settings.hooks[e.key];
+    const result = stripOurs(settings.hooks[e.key]);
+    removed += result.removed;
+    settings.hooks[e.key] = result.entries;
+    if (!result.entries.length) delete settings.hooks[e.key];
   }
   if (!Object.keys(settings.hooks).length) delete settings.hooks;
 

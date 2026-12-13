@@ -28,9 +28,19 @@ export function ensureDir(dir) {
 }
 
 export function writeText(file, content) {
+  // Write-then-rename: a crash or a concurrent reader sees either the old file or the new
+  // one, never a truncated JSON document.
+  const tmp = `${file}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(file, content);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, file);
   } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // Best effort: the original error is the one worth reporting.
+    }
     throw new Error(`cannot write ${file}: ${err.message} (set TRAPKIT_HOME to a writable directory)`);
   }
 }

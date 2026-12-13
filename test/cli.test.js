@@ -27,3 +27,15 @@ test('approve refuses to write a trap without an exit', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--exit/);
 });
+
+test('scan rejects a non-numeric --min', () => {
+  const r = run(['scan', '--min', 'abc']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /positive integer/);
+});
+
+test('replay reports a missing transcript directory', () => {
+  const r = run(['replay', '--dir', path.join('Z:', 'definitely-missing')]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /transcript directory not found/);
+});

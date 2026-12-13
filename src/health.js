@@ -39,18 +39,20 @@ export function doctor() {
   const major = Number(process.versions.node.split('.')[0]);
   add('node >= 18', major >= 18, `v${process.versions.node}`);
 
-  let traps = [];
   let badJson = 0;
   for (const dir of trapDirs()) {
     if (!fs.existsSync(dir)) continue;
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
       try {
-        traps.push(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+        JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
       } catch {
         badJson += 1;
       }
     }
   }
+  // loadTraps() applies the same filters as the rest of the CLI (drafts skipped, stats
+  // merged), so doctor and list cannot disagree about what counts as usable.
+  const traps = loadTraps();
   add('traps parse', badJson === 0, `${traps.length} usable${badJson ? `, ${badJson} broken` : ''}`);
 
   const hooks = hookEntries();
@@ -87,6 +89,12 @@ export function doctor() {
 export function verify() {
   const problems = [];
   const ids = new Set();
+  // Several traps can reference the same session; reading it once per file is enough.
+  const lineCounts = new Map();
+  const linesIn = (file) => {
+    if (!lineCounts.has(file)) lineCounts.set(file, fs.readFileSync(file, 'utf8').split('\n').length);
+    return lineCounts.get(file);
+  };
   // Transcripts live in per-project directories, so they are indexed by file name
   // rather than assumed to be flat.
   const sessions = new Map();
@@ -137,7 +145,7 @@ export function verify() {
       problems.push({ level: 'warn', where, msg: `evidence session no longer exists: ${session.slice(0, 8)}…` });
       continue;
     }
-    const lines = fs.readFileSync(file, 'utf8').split('\n').length;
+    const lines = linesIn(file);
     if (Number(to || from) > lines) {
       problems.push({
         level: 'warn',
@@ -191,12 +199,4 @@ function spawnHook(payload) {
     input: payload,
     stdio: ['pipe', 'ignore', 'ignore'],
   });
-}
-
-export function transcriptCount() {
-  try {
-    return collectTranscripts(PROJECTS).length;
-  } catch {
-    return 0;
-  }
 }

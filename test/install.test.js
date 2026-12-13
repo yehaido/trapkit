@@ -92,3 +92,41 @@ test('install --dry-run does not create settings.json', () => {
   assert.ok(result.preview.includes('PostToolUse'));
   assert.equal(fs.existsSync(file), false);
 });
+
+test('installed hooks carry a timeout', () => {
+  const file = freshSettings();
+  installHooks();
+  const settings = read(file);
+  assert.equal(settings.hooks.PostToolUse[0].hooks[0].timeout, 10);
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].timeout, 10);
+});
+
+test('uninstall keeps a foreign hook that shares an entry with ours', () => {
+  const file = freshSettings();
+  installHooks();
+  const settings = read(file);
+  const merged = {
+    matcher: 'Edit',
+    hooks: [
+      ...settings.hooks.PostToolUse[0].hooks,
+      { type: 'command', command: 'node C:\\other-tool\\src\\hook.js' },
+    ],
+  };
+  settings.hooks.PostToolUse = [merged];
+  fs.writeFileSync(file, JSON.stringify(settings));
+
+  const result = uninstallHooks();
+  assert.equal(result.removed, 2, 'one post hook plus one pre hook');
+  const after = read(file);
+  assert.equal(after.hooks.PostToolUse.length, 1, 'the entry survives because a foreign hook is left');
+  assert.equal(after.hooks.PostToolUse[0].hooks.length, 1);
+  assert.match(after.hooks.PostToolUse[0].hooks[0].command, /other-tool/);
+});
+
+test('a corrupt settings.json fails with an actionable message', () => {
+  const file = freshSettings();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '{ not json');
+  assert.throws(() => installHooks(), /not valid JSON/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ not json', 'the broken file must be left alone');
+});

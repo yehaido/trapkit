@@ -74,13 +74,15 @@ Final score is clamped to 1 and multiplied by the trap's `confidence`. Only the 
 
 A weak trigger (`command_pattern`, `path_glob`) cannot reach the threshold on its own when the trap's real evidence is an `error_fingerprint`: running `npm install` is not the same dead end as an `EPERM`, so it only matches together with the fingerprint. `path_is_dir` is the exception — it is a `stat()` fact, checkable before the call.
 
+Glob matching is case-insensitive and supports `*`, `**` and `?`; character classes (`[abc]`) and brace expansion (`{a,b}`) are not supported.
+
 ## Quickstart
 
 Requires Node ≥ 18. No dependencies, no build step.
 
 ```bash
 git clone <repo-url> trapkit && cd trapkit
-npm test                                    # 71 tests, no network
+npm test                                    # 81 tests, no network
 
 node src/cli.js scan --out candidates.json  # mine your own transcripts
 node src/cli.js draft                       # auto-draft what looks like a dead end

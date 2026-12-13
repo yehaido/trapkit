@@ -130,8 +130,10 @@ function jaccard(a, b) {
   return inter / (a.size + b.size - inter);
 }
 
-export function score(trap, ctx) {
-  const fp = ctx.error ? fingerprint(ctx.error) : null;
+// `fpOverride` lets bestMatch() compute one fingerprint for the whole library instead of
+// re-scanning the same error text once per trap.
+export function score(trap, ctx, fpOverride) {
+  const fp = fpOverride ?? (ctx.error ? fingerprint(ctx.error) : null);
   const haystack = [ctx.error, ctx.symbol, ctx.file, ctx.command].filter(Boolean).join(' ');
   let s = 0;
   const reasons = [];
@@ -209,8 +211,12 @@ export function score(trap, ctx) {
 // At most one match is returned: injecting three is the same as injecting none.
 export function bestMatch(ctx, opts = {}) {
   const threshold = opts.threshold ?? MATCH_THRESHOLD;
-  const scored = loadTraps(opts.cwd)
-    .map((trap) => ({ trap, ...score(trap, ctx) }))
+  // Callers that score many contexts against the library (replay) pass the traps in so
+  // the files are read once, and the error is fingerprinted once per call.
+  const traps = opts.traps || loadTraps(opts.cwd);
+  const fp = ctx.error ? fingerprint(ctx.error) : null;
+  const scored = traps
+    .map((trap) => ({ trap, ...score(trap, ctx, fp) }))
     .filter((x) => x.score >= threshold)
     .sort((a, b) => b.score - a.score);
   return scored[0] || null;

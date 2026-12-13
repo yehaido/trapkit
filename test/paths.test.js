@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DATA_DRAFTS, DATA_REJECTED, DATA_ROOT, DATA_TRAPS, EVENTS_FILE, STATS_FILE } from '../src/paths.js';
+import { DATA_DRAFTS, DATA_REJECTED, DATA_ROOT, DATA_TRAPS, EVENTS_FILE, STATS_FILE, writeText } from '../src/paths.js';
 import { loadTraps, report, writeTrap, trapIdFor } from '../src/store.js';
 import { approveDraft, rejectDraft, rejectedFingerprints } from '../src/draft.js';
 
@@ -101,4 +101,13 @@ test('the hook event log lives under TRAPKIT_HOME and rotates past 5 MB', () => 
   const record = JSON.parse(fs.readFileSync(EVENTS_FILE, 'utf8').trim());
   assert.equal(record.event, 'post');
   assert.equal(record.tool, 'Bash');
+});
+
+test('writeText creates parents and leaves no temp file behind', () => {
+  const file = path.join(DATA_ROOT, 'nested', 'state.json');
+  writeText(file, '{"a":1}');
+  writeText(file, '{"a":2}');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).a, 2);
+  const leftovers = fs.readdirSync(path.dirname(file)).filter((f) => f.endsWith('.tmp'));
+  assert.deepEqual(leftovers, []);
 });

@@ -2,7 +2,7 @@ import '../test-support/isolate.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { score, globToRegExp, report, loadTraps, trapIdFor } from '../src/store.js';
+import { score, globToRegExp, report, loadTraps, trapIdFor, bestMatch } from '../src/store.js';
 import { fingerprint } from '../src/fingerprint.js';
 import { STATS_FILE } from '../src/paths.js';
 
@@ -116,4 +116,10 @@ test('trapIdFor derives one stable id from the primary fingerprint', () => {
   const b = trapIdFor([{ type: 'error_fingerprint', value: 'x|y' }]);
   assert.equal(a, b, 'extra triggers must not change the id of the same dead end');
   assert.match(a, /^trap-[0-9a-f]{8}$/);
+});
+
+test('bestMatch accepts a preloaded trap list', () => {
+  const traps = loadTraps();
+  const hit = bestMatch({ error: "EISDIR: illegal operation on a directory, read 'x'" }, { traps });
+  assert.equal(hit?.trap.id, 'trap-1a16da');
 });

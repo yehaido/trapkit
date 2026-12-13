@@ -85,6 +85,22 @@ function draftPath(id) {
   return path.join(DATA_DRAFTS, `${id}.json`);
 }
 
+// A half-written or hand-edited draft must produce a message naming the file, not a raw
+// SyntaxError stack from the CLI's top-level catch.
+function readDraft(file) {
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read draft: ${file} (${err.message})`);
+  }
+  try {
+    return JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch (err) {
+    throw new Error(`draft is not valid JSON: ${file} (${err.message})`);
+  }
+}
+
 export function draftFromCandidates(candidates, opts = {}) {
   const minConf = opts.minConf ?? 0.6;
   const limit = opts.limit ?? 10;
@@ -134,7 +150,7 @@ export function approveDraft(id, exit, scope = 'repo') {
   if (!fs.existsSync(src)) throw new Error(`draft not found: ${src}`);
   if (!exit) throw new Error('--exit is required: a trap without an exit just sends the agent down another wrong path');
 
-  const trap = JSON.parse(fs.readFileSync(src, 'utf8'));
+  const trap = readDraft(src);
   // Same id as promote() and trap_new(): same fingerprint, same file name, no duplicate
   // traps when a dead end arrives through two paths.
   trap.id = trapIdFor(trap.trigger || []);
@@ -164,7 +180,7 @@ export function rejectDraft(id, reason) {
   const src = draftPath(id);
   if (!fs.existsSync(src)) throw new Error(`draft not found: ${src}`);
 
-  const draft = JSON.parse(fs.readFileSync(src, 'utf8'));
+  const draft = readDraft(src);
   // Only the fingerprint and the decision are kept. A draft also carries local paths,
   // command text, file previews and session ids; the rejection stays in the user's data
   // root and is never committed.

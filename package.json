@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Negative memory for coding agents: traps, not tips. Blocks proven dead ends so an agent doesn't walk into them twice.",
   "license": "MIT",
+  "author": "yehaido",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yehaido/trapkit.git"
+  },
+  "homepage": "https://github.com/yehaido/trapkit#readme",
+  "bugs": {
+    "url": "https://github.com/yehaido/trapkit/issues"
+  },
   "type": "module",
   "bin": {
     "trapkit": "src/cli.js"

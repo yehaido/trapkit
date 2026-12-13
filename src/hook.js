@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { bestMatch } from './store.js';
 import { looksLikeError, fingerprint } from './fingerprint.js';
+import { formatHit } from './format.js';
 import { DATA_ROOT, EVENTS_FILE } from './paths.js';
 
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -48,21 +49,6 @@ function collectText(value, depth = 0) {
     return Object.values(value).map((x) => collectText(x, depth + 1)).join('\n');
   }
   return '';
-}
-
-function formatHit(hit) {
-  const t = hit.trap;
-  const lines = [
-    `[trapkit] this dead end was hit before (${t.id} · score ${hit.score.toFixed(2)})`,
-    `symptom: ${t.symptom}`,
-  ];
-  if (Array.isArray(t.wrong_paths) && t.wrong_paths.length) {
-    lines.push('do not:');
-    for (const p of t.wrong_paths.slice(0, 2)) lines.push(`  - ${p}`);
-  }
-  lines.push(`instead: ${t.correct_exit}`);
-  lines.push('(if this does not apply, call trap_report with outcome=wrong)');
-  return lines.join('\n').slice(0, 900);
 }
 
 function logEvent(record) {
@@ -147,7 +133,7 @@ async function main() {
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: 'ask',
-          permissionDecisionReason: formatHit(hit),
+          permissionDecisionReason: formatHit(hit, { reportHint: true }),
         },
       })}\n`,
     );
@@ -155,7 +141,7 @@ async function main() {
   }
 
   // After a failure: hand the conclusion back so the next attempt does not repeat it.
-  process.stdout.write(`${JSON.stringify({ decision: 'block', reason: formatHit(hit) })}\n`);
+  process.stdout.write(`${JSON.stringify({ decision: 'block', reason: formatHit(hit, { reportHint: true }) })}\n`);
 }
 
 main()

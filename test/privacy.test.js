@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { redactPaths } from '../src/fingerprint.js';
-import { draftFromCandidates, approveDraft } from '../src/draft.js';
+import { draftFromCandidates, approveDraft, listDrafts } from '../src/draft.js';
 import { scanFile, mineCandidates } from '../src/scan.js';
 import { DATA_DRAFTS } from '../src/paths.js';
 
@@ -86,4 +86,11 @@ test('candidates keep only the first token of a command', async () => {
   assert.equal(candidates.length, 1, 'two identical failures must mine one candidate');
   assert.equal(candidates[0].attempts[0].command, 'npm');
   assert.ok(!JSON.stringify(candidates[0]).includes('SECRET123'));
+});
+
+test('a corrupt draft is reported, and skipped by listDrafts', () => {
+  fs.mkdirSync(DATA_DRAFTS, { recursive: true });
+  fs.writeFileSync(path.join(DATA_DRAFTS, 'draft-bad1.json'), '{ oops');
+  assert.throws(() => approveDraft('draft-bad1', 'x'), /not valid JSON|Unexpected token/);
+  assert.ok(!listDrafts().some((d) => d.id === 'draft-bad1'));
 });
