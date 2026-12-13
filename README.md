@@ -82,9 +82,10 @@ Requires Node ≥ 18. No dependencies, no build step.
 
 ```bash
 git clone <repo-url> trapkit && cd trapkit
-npm test                                    # 81 tests, no network
+npm test                                    # 84 tests, no network
 
 node src/cli.js scan --out candidates.json  # mine your own transcripts
+node src/cli.js scan --pod .pod/events.jsonl # or mine DSH evidence captured by pod-lite
 node src/cli.js draft                       # auto-draft what looks like a dead end
 node src/cli.js drafts                      # review; reject the ones that aren't traps
 node src/cli.js approve draft-xxxx --exit "read the file before editing it"

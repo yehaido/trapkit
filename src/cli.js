@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { scanFile, mineCandidates, collectTranscripts } from './scan.js';
+import { scanPodEvents } from './dsh.js';
 import { bestMatch, loadTraps, report, writeTrap, trapDirs, trapIdFor } from './store.js';
 import { DATA_TRAPS } from './paths.js';
 import { preEmptible } from './preempt.js';
@@ -41,6 +42,7 @@ function positional() {
 
 async function doScan() {
   const dir = flag('dir', path.join(os.homedir(), '.claude', 'projects'));
+  const pod = flag('pod');
   const out = flag('out', 'candidates.json');
   const minRaw = flag('min', '2');
   const min = Number(minRaw);
@@ -49,23 +51,37 @@ async function doScan() {
     process.exit(1);
   }
 
-  if (!fs.existsSync(dir)) {
-    console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
-    process.exit(1);
-  }
-
-  const files = collectTranscripts(dir);
-  if (!files.length) {
-    console.error(`no .jsonl files under ${dir}`);
-    process.exit(1);
-  }
-
   const sessions = [];
-  for (const file of files) {
-    try {
-      sessions.push(await scanFile(file));
-    } catch (err) {
-      console.error(`skipped ${file}: ${err.message}`);
+  let files = [];
+  if (pod) {
+    // DSH evidence from the pod-lite plugin: tool calls and results are paired by callId,
+    // and only the bounded preview is available (payloads are hashed, never stored).
+    const podFile = path.resolve(pod);
+    if (!fs.existsSync(podFile)) {
+      console.error(`pod events not found: ${podFile}\npass --pod <path to .pod/events.jsonl>.`);
+      process.exit(1);
+    }
+    sessions.push(...scanPodEvents(podFile));
+    if (!sessions.length) {
+      console.error(`no captured tool events in ${podFile}`);
+      process.exit(1);
+    }
+  } else {
+    if (!fs.existsSync(dir)) {
+      console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
+      process.exit(1);
+    }
+    files = collectTranscripts(dir);
+    if (!files.length) {
+      console.error(`no .jsonl files under ${dir}`);
+      process.exit(1);
+    }
+    for (const file of files) {
+      try {
+        sessions.push(await scanFile(file));
+      } catch (err) {
+        console.error(`skipped ${file}: ${err.message}`);
+      }
     }
   }
 
@@ -79,7 +95,8 @@ async function doScan() {
 
   const toolCalls = sessions.reduce((n, s) => n + s.steps.length, 0);
   const errors = sessions.reduce((n, s) => n + s.steps.filter((x) => x.isError).length, 0);
-  console.log(`scanned ${files.length} sessions / ${toolCalls} tool calls / ${errors} errors`);
+  const source = pod ? `${sessions.length} pod session(s)` : `${files.length} sessions`;
+  console.log(`scanned ${source} / ${toolCalls} tool calls / ${errors} errors`);
   console.log(`candidates: ${candidates.length} → ${out}\n`);
 
   candidates.slice(0, 12).forEach((c, i) => {
@@ -239,21 +256,31 @@ function doPromote() {
 // Coverage over real history. A pre-emptible trap means the condition is knowable
 // before the first attempt, so even the first failure could be avoided.
 async function doReplay() {
-  const dir = flag('dir', path.join(os.homedir(), '.claude', 'projects'));
-  if (!fs.existsSync(dir)) {
-    console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
-    process.exit(1);
-  }
-  const files = collectTranscripts(dir);
-  const sessions = [];
+  const pod = flag('pod');
   // One read of the library for the whole replay: bestMatch() would otherwise reload it
   // for every error group.
   const traps = loadTraps();
-  for (const file of files) {
-    try {
-      sessions.push(await scanFile(file));
-    } catch {
-      // One unreadable session does not invalidate the totals.
+  const sessions = [];
+  if (pod) {
+    const podFile = path.resolve(pod);
+    if (!fs.existsSync(podFile)) {
+      console.error(`pod events not found: ${podFile}\npass --pod <path to .pod/events.jsonl>.`);
+      process.exit(1);
+    }
+    sessions.push(...scanPodEvents(podFile));
+  } else {
+    const dir = flag('dir', path.join(os.homedir(), '.claude', 'projects'));
+    if (!fs.existsSync(dir)) {
+      console.error(`transcript directory not found: ${dir}\npass --dir with a directory containing .jsonl files.`);
+      process.exit(1);
+    }
+    const files = collectTranscripts(dir);
+    for (const file of files) {
+      try {
+        sessions.push(await scanFile(file));
+      } catch {
+        // One unreadable session does not invalidate the totals.
+      }
     }
   }
 
@@ -534,8 +561,8 @@ async function main() {
     default:
       console.log(`trapkit — a library of dead ends for coding agents
 
-  node src/cli.js scan    [--dir <transcript-dir>] [--out candidates.json] [--min 2] [--json]
-  node src/cli.js replay  [--dir <transcript-dir>]        # coverage over past errors
+  node src/cli.js scan    [--dir <transcript-dir> | --pod <events.jsonl>] [--out candidates.json] [--min 2] [--json]
+  node src/cli.js replay  [--dir <transcript-dir> | --pod <events.jsonl>]   # coverage over past errors
   node src/cli.js draft   [--from candidates.json] [--min-conf 0.6] [--limit 10]
   node src/cli.js approve <draft-id> --exit "what actually works" [--scope repo]
   node src/cli.js reject  <draft-id> --reason "why this is not a dead end"  |  reject --all
