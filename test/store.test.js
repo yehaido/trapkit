@@ -87,8 +87,11 @@ test('an invalid regex does not throw', () => {
 
 test('glob supports ** and Windows backslashes', () => {
   const re = globToRegExp('**/*.py');
-  assert.ok(re.test('D:/work/a/b.py'.replace(/\\/g, '/')));
+  assert.ok(re.test('D:\\work\\a\\b.py'.replace(/\\/g, '/')), 'a backslash path is normalised before matching');
   assert.ok(!re.test('D:/work/a/b.ts'));
+  // score() must normalise the same way, and a glob written with backslashes must work.
+  const trap = { trigger: [{ type: 'path_glob', value: '**\\*.py' }], confidence: 0.9 };
+  assert.ok(score(trap, { file: 'D:\\work\\a\\b.py' }).score > 0);
 });
 
 test('report rejects an unknown outcome instead of silently writing the trap back', () => {

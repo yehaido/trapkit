@@ -159,7 +159,13 @@ export function mineCandidates(sessions, opts = {}) {
       attempts: hits.slice(-3).map((h) => ({
         tool: h.step.tool,
         file: fileOf(h.step.input),
-        command: typeof h.step.input.command === 'string' ? h.step.input.command : null,
+        // Only the first token: draft/promote infer a command prefix from it, and the
+        // rest of a command line (tokens, URLs, absolute paths) must not be persisted
+        // in candidates.json.
+        command:
+          typeof h.step.input.command === 'string'
+            ? h.step.input.command.trim().split(/\s+/)[0] || null
+            : null,
         preview: preview(h.step.input),
       })),
       evidence: {

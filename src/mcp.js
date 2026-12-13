@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { bestMatch, loadTraps, report, writeTrap, trapIdFor } from './store.js';
-import { fingerprint, shortKey } from './fingerprint.js';
+import { fingerprint, isLowSignal, shortKey } from './fingerprint.js';
 import { DATA_TRAPS } from './paths.js';
 
 const SERVER = { name: 'trapkit', version: '0.1.0' };
@@ -111,6 +111,14 @@ async function callTool(name, args = {}) {
 
   if (name === 'trap_new') {
     if (!args.correct_exit) return { content: [{ type: 'text', text: 'correct_exit is required' }], isError: true };
+    if (args.error_sample && isLowSignal(fingerprint(args.error_sample))) {
+      // "Exit code 1" and friends cannot identify a dead end; accepting them would add a
+      // trap that matches everything or nothing.
+      return {
+        content: [{ type: 'text', text: 'error_sample is too generic to key a trap on; pass the real error line' }],
+        isError: true,
+      };
+    }
     const trigger = [];
     if (args.error_sample) trigger.push({ type: 'error_fingerprint', value: fingerprint(args.error_sample).key });
     if (args.symbol) trigger.push({ type: 'symbol', value: args.symbol });
@@ -122,7 +130,9 @@ async function callTool(name, args = {}) {
     const target = path.join(DATA_TRAPS, `${id}.json`);
     // Same trigger means the same id: replacing a curated trap by accident is worse than
     // refusing the write, so an existing file needs an explicit overwrite.
-    if (fs.existsSync(target) && args.overwrite !== true) {
+    // A bundled trap with that id counts as existing too.
+    const exists = fs.existsSync(target) || loadTraps().some((t) => t.id === id);
+    if (exists && args.overwrite !== true) {
       return {
         content: [
           {
@@ -204,8 +214,15 @@ async function handle(msg) {
 
 let buffer = '';
 process.stdin.setEncoding('utf8');
+const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 process.stdin.on('data', (chunk) => {
   buffer += chunk;
+  if (buffer.length > MAX_MESSAGE_BYTES) {
+    // A client that never sends a newline must not grow the process without bound.
+    buffer = '';
+    process.stderr.write('[trapkit] dropped an oversized message (no newline within 8 MB)\n');
+    return;
+  }
   let idx;
   while ((idx = buffer.indexOf('\n')) >= 0) {
     const line = buffer.slice(0, idx).trim();

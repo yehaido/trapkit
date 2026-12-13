@@ -64,6 +64,14 @@ test('a relative Windows path and its POSIX form agree', () => {
   assert.ok(normalize('src\\a\\b.ts').includes('<path>'));
 });
 
+test('two-segment relative paths agree too', () => {
+  // The separator count has to match on both platforms: the old POSIX rule required two
+  // slashes, so `src/a.ts` stayed raw while `src\a.ts` was masked.
+  const win = fingerprint('Error: cannot open src\\a.ts');
+  const posix = fingerprint('Error: cannot open src/a.ts');
+  assert.equal(win.key, posix.key);
+});
+
 test('UNC paths normalize and a bare error is left alone', () => {
   const a = fingerprint('Error: cannot read \\\\server\\share\\a.txt');
   const b = fingerprint('Error: cannot read \\\\other\\share\\b.txt');

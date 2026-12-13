@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { trapIdFor } from '../src/store.js';
+import { fingerprint } from '../src/fingerprint.js';
 
 const MCP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'mcp.js');
 
@@ -46,6 +48,10 @@ test('trap_new refuses to overwrite unless overwrite: true', () => {
 });
 
 test('trap_new uses the shared 8-hex id scheme', () => {
-  const out = rpc([init, call(2, { symptom: 's', correct_exit: 'e', error_sample: 'OtherError: boom 7' })]);
-  assert.match(out[1].result.content[0].text, /trap-[0-9a-f]{8}/);
+  const errorSample = 'OtherError: boom 7';
+  const out = rpc([init, call(2, { symptom: 's', correct_exit: 'e', error_sample: errorSample })]);
+  const expected = trapIdFor([
+    { type: 'error_fingerprint', value: fingerprint(errorSample).key },
+  ]);
+  assert.match(out[1].result.content[0].text, new RegExp(expected));
 });

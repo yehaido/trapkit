@@ -10,7 +10,7 @@ import { preEmptible } from './preempt.js';
 import { installHooks, uninstallHooks } from './install.js';
 import { doctor, verify, hookLatency } from './health.js';
 import { draftFromCandidates, approveDraft, rejectDraft, listDrafts } from './draft.js';
-import { shortKey, fingerprint, isLowSignal } from './fingerprint.js';
+import { shortKey, fingerprint, isLowSignal, redactPaths } from './fingerprint.js';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || 'help';
@@ -23,8 +23,20 @@ function flag(name, fallback = null) {
 function has(name) {
   return rest.includes(`--${name}`);
 }
+// Flags that take no value; every other `--flag` consumes the next token. Without this,
+// `report --json <id>` dropped the id and failed with a usage error.
+const BOOLEAN_FLAGS = new Set(['json', 'all', 'dry-run', 'help', 'version']);
 function positional() {
-  return rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1].startsWith('--')));
+  const out = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg.startsWith('--')) {
+      if (!BOOLEAN_FLAGS.has(arg.slice(2))) i += 1;
+      continue;
+    }
+    out.push(arg);
+  }
+  return out;
 }
 
 async function doScan() {
@@ -165,7 +177,13 @@ function doPromote() {
     console.error(`candidate file not found: ${from} (run scan first)`);
     process.exit(1);
   }
-  const candidates = JSON.parse(fs.readFileSync(from, 'utf8'));
+  let candidates;
+  try {
+    candidates = JSON.parse(fs.readFileSync(from, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (err) {
+    console.error(`cannot parse ${from}: ${err.message} (re-run scan)`);
+    process.exit(1);
+  }
   const cand = candidates[index];
   if (!cand) {
     console.error(`no candidate at index ${index + 1}`);
@@ -178,7 +196,9 @@ function doPromote() {
   ];
   const id = trapIdFor(trigger);
   const target = path.join(DATA_TRAPS, `${id}.json`);
-  if (fs.existsSync(target)) {
+  // A copy inside the package counts too: writing the same id under the data root would
+  // leave two traps with one id and only one of them ever matching.
+  if (fs.existsSync(target) || loadTraps().some((t) => t.id === id)) {
     console.error(`trap ${id} already exists at ${target}; remove it before promoting the same fingerprint again.`);
     process.exit(1);
   }
@@ -187,7 +207,9 @@ function doPromote() {
     id,
     kind,
     trigger,
-    symptom: symptom || cand.error_sample,
+    // candidates.json holds the verbatim transcript line, which may contain a local
+    // path; a trap can be copied into a repository's traps/ directory.
+    symptom: symptom || redactPaths(cand.error_sample).slice(0, 160),
     wrong_paths: wrong ? [wrong] : [],
     correct_exit: exit,
     evidence: {
@@ -205,7 +227,9 @@ function doPromote() {
 
   const file = writeTrap(trap);
   console.log(`wrote ${file}`);
-  console.log(`try: node src/cli.js check --error "${cand.error_sample.split('\n')[0].slice(0, 60)}"`);
+  // Never echo the sample into a command line: it is untrusted tool output and could
+  // close the quote and turn the hint into something the user is told to execute.
+  console.log('try: node src/cli.js check --error "<paste the error line here>"');
 }
 
 // Coverage over real history. A pre-emptible trap means the condition is knowable
@@ -312,7 +336,13 @@ function doDraft() {
     console.error(`${from} not found (run scan first)`);
     process.exit(1);
   }
-  const candidates = JSON.parse(fs.readFileSync(from, 'utf8'));
+  let candidates;
+  try {
+    candidates = JSON.parse(fs.readFileSync(from, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (err) {
+    console.error(`cannot parse ${from}: ${err.message} (re-run scan)`);
+    process.exit(1);
+  }
   // Fingerprints already covered by an active trap are not drafted again.
   const covered = new Set(
     loadTraps().flatMap((t) =>
@@ -346,6 +376,10 @@ function doApprove() {
   const exit = flag('exit');
   if (!id) {
     console.error('usage: node src/cli.js approve <draft-id> --exit "what actually works"');
+    process.exit(1);
+  }
+  if (!exit) {
+    console.error('--exit "what actually works" is required: a trap without an exit just sends the agent down another wrong path.');
     process.exit(1);
   }
   const dest = approveDraft(id, exit, flag('scope', 'repo'));

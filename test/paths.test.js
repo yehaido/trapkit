@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DATA_DRAFTS, DATA_REJECTED, DATA_ROOT, DATA_TRAPS, EVENTS_FILE, STATS_FILE } from '../src/paths.js';
-import { loadTraps, report, writeTrap } from '../src/store.js';
+import { loadTraps, report, writeTrap, trapIdFor } from '../src/store.js';
 import { approveDraft, rejectDraft, rejectedFingerprints } from '../src/draft.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -69,9 +69,11 @@ test('drafts, approvals and rejections stay under the data root', () => {
   fs.writeFileSync(path.join(DATA_DRAFTS, 'draft-paths-approve.json'), JSON.stringify(draft));
 
   const approved = approveDraft('draft-paths-approve', 'do the thing that works');
-  assert.equal(approved, path.join(DATA_TRAPS, 'draft-paths-approve.json'));
+  // The file name is the trap id (same scheme as promote / trap_new), not the draft id.
+  const expected = path.join(DATA_TRAPS, `${trapIdFor(draft.trigger)}.json`);
+  assert.equal(approved, expected);
   assert.ok(fs.existsSync(approved));
-  assert.equal(fs.existsSync(path.join(PACKAGE_TRAPS, 'draft-paths-approve.json')), false);
+  assert.equal(fs.existsSync(path.join(PACKAGE_TRAPS, path.basename(expected))), false);
 
   const other = { ...draft, id: 'draft-paths-reject', trigger: [{ type: 'error_fingerprint', value: 'generic|reject paths test' }] };
   fs.writeFileSync(path.join(DATA_DRAFTS, 'draft-paths-reject.json'), JSON.stringify(other));

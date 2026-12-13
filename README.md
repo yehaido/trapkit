@@ -63,7 +63,7 @@ transcripts ──▶ fingerprint ──▶ candidate ──▶ draft ──▶ 
 | Trigger | Compares | Adds |
 |---|---|---|
 | `error_fingerprint` (exact) | normalized key | 0.95 |
-| `error_fingerprint` (fuzzy) | token overlap ≥ 0.55 | 0.40–0.80 |
+| `error_fingerprint` (fuzzy) | token overlap ≥ 0.75 | 0.40–0.80 |
 | `error_fingerprint` (same class) | `SyntaxError` vs `SyntaxError` | 0.65 |
 | `path_is_dir` | `stat` on the target path — a fact, not a similarity | 0.95 |
 | `symbol` | substring in error + file + command | 0.75 |
@@ -80,7 +80,7 @@ Requires Node ≥ 18. No dependencies, no build step.
 
 ```bash
 git clone <repo-url> trapkit && cd trapkit
-npm test                                    # 64 tests, no network
+npm test                                    # 71 tests, no network
 
 node src/cli.js scan --out candidates.json  # mine your own transcripts
 node src/cli.js draft                       # auto-draft what looks like a dead end

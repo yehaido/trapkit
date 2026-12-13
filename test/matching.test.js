@@ -13,13 +13,13 @@ const fixtures = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'errors.
 
 // These are verbatim errors taken from real transcripts, not cleaned-up samples:
 // formatting, wrapper tags and surrounding noise are kept exactly as they appear.
-for (const f of fixtures) {
+fixtures.forEach((f, i) => {
   const head = f.error.split('\n')[0].slice(0, 60);
-  test(`verbatim error: ${head}`, () => {
+  test(`verbatim error ${i}: ${head}`, () => {
     const hit = bestMatch({ error: f.error });
     assert.equal(hit ? hit.trap.id : null, f.expect, `expect ${f.expect}`);
   });
-}
+});
 
 test('an Edit error wrapped in tool_use_error still matches', () => {
   const hit = bestMatch({
@@ -79,6 +79,10 @@ test('[synthetic] a real Claude Code EPERM payload matches without a command tri
 test('fixtures carry no local absolute paths or replacement characters', () => {
   for (const f of fixtures) {
     assert.ok(!/[A-Za-z]:\\/.test(f.error), `drive path leaked: ${f.error.slice(0, 40)}`);
+    assert.ok(
+      !/(?:^|[\s'"`(])\/(?:home|Users|root|tmp|var)\//.test(f.error),
+      `posix path leaked: ${f.error.slice(0, 40)}`,
+    );
     assert.ok(!f.error.includes('\uFFFD'), 'replacement char leaked');
   }
 });

@@ -4,9 +4,11 @@ import '../test-support/isolate.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { redactPaths } from '../src/fingerprint.js';
 import { draftFromCandidates, approveDraft } from '../src/draft.js';
+import { scanFile, mineCandidates } from '../src/scan.js';
 import { DATA_DRAFTS } from '../src/paths.js';
 
 const candidate = (over = {}) => ({
@@ -62,4 +64,26 @@ test('approving a draft drops the local transcript reference', () => {
   const saved = JSON.parse(fs.readFileSync(dest, 'utf8'));
   assert.equal(saved.evidence.transcript, null);
   assert.equal(saved.evidence.commit, null);
+});
+
+test('candidates keep only the first token of a command', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trapkit-scan-'));
+  const file = path.join(dir, 'session.jsonl');
+  const body = 'Exit code 1\nnpm ERR! code EPERM\nnpm ERR! syscall rename';
+  const pair = (id) => [
+    JSON.stringify({
+      message: {
+        content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'npm install --token SECRET123' } }],
+      },
+    }),
+    JSON.stringify({
+      message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: body }] },
+    }),
+  ];
+  fs.writeFileSync(file, [...pair('t1'), ...pair('t2')].join('\n'));
+
+  const candidates = mineCandidates([await scanFile(file)], { minOccurrences: 2 });
+  assert.equal(candidates.length, 1, 'two identical failures must mine one candidate');
+  assert.equal(candidates[0].attempts[0].command, 'npm');
+  assert.ok(!JSON.stringify(candidates[0]).includes('SECRET123'));
 });

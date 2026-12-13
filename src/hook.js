@@ -10,17 +10,32 @@ import { DATA_ROOT, EVENTS_FILE } from './paths.js';
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
 
 const argv = process.argv.slice(2);
-const eventArg = argv.includes('--event') ? argv[argv.indexOf('--event') + 1] : 'post';
+const eventIndex = argv.indexOf('--event');
+// Anything but an explicit "pre" is a post event: a missing value must not turn into an
+// undefined event that skips the error gate and blocks a healthy call.
+const eventArg = eventIndex >= 0 && argv[eventIndex + 1] === 'pre' ? 'pre' : 'post';
+
+// The hook is on the path of every tool call: a multi-MB tool_response must not be held
+// in memory (and re-scanned) just because the client sent it.
+const MAX_STDIN_BYTES = 256 * 1024;
 
 function readStdin() {
   return new Promise((resolve) => {
     let buf = '';
     process.stdin.setEncoding('utf8');
+    const done = (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(buf), 3000); // some clients never close stdin
+    timer.unref?.();
     process.stdin.on('data', (c) => {
-      buf += c;
+      if (buf.length < MAX_STDIN_BYTES) buf += c;
     });
-    process.stdin.on('end', () => resolve(buf));
-    setTimeout(() => resolve(buf), 8000); // some clients never close stdin
+    process.stdin.on('end', () => done(buf));
+    // A client that closes the pipe early raises 'error'; an unhandled one would make the
+    // hook exit non-zero, which is exactly what this file must never do.
+    process.stdin.on('error', () => done(buf));
   });
 }
 
@@ -85,9 +100,16 @@ async function main() {
   const responseText = collectText(payload.tool_response || payload.toolResponse || payload.error);
   const error = payload.error ? String(payload.error) : responseText;
 
+  // Read/Grep results are file content, not tool errors: a successful read of a file
+  // that merely mentions "Cannot find module" must not be treated as a failure.
+  const READ_LIKE = new Set(['Read', 'Grep', 'Glob']);
+
   if (eventArg === 'post') {
     const flagged = payload.tool_response?.is_error === true || payload.toolResponse?.is_error === true;
-    if (!flagged && !looksLikeError(error.slice(0, 600))) return;
+    if (!flagged) {
+      if (READ_LIKE.has(toolName)) return;
+      if (!looksLikeError(error.slice(0, 600))) return;
+    }
   }
 
   const file = toolInput.file_path || toolInput.filePath || toolInput.path || null;
@@ -138,4 +160,7 @@ async function main() {
 
 main()
   .catch(() => {})
-  .finally(() => process.exit(0));
+  .finally(() => {
+    // Let stdout flush: process.exit() can truncate a piped decision on Windows.
+    process.exitCode = 0;
+  });

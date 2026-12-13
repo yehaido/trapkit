@@ -6,9 +6,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unit:
     name: unit (${{ matrix.os }} / node ${{ matrix.node }})
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +34,7 @@ jobs:
   # whether the data drifted or the logic regressed.
   fixtures:
     name: fixtures (${{ matrix.os }} / node ${{ matrix.node }})
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +50,7 @@ jobs:
 
   smoke:
     name: smoke
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,11 +59,28 @@ jobs:
           node-version: 22
       - run: node src/cli.js list
       - run: node src/cli.js list --json
-      - run: node src/cli.js check --error "EISDIR: illegal operation on a directory, read 'x'" --json
+      - name: a known error really matches a trap
+        run: |
+          node src/cli.js check --error "EISDIR: illegal operation on a directory, read 'x'" --json | tee hit.json
+          node -e "const r=require('./hit.json'); if(!r.hit) process.exit(1)"
       - run: node src/cli.js verify
       # On a clean machine without Claude settings, doctor must report a failure and
-      # exit non-zero instead of crashing.
-      - run: node src/cli.js doctor --json || echo "expected: hooks not installed on CI"
+      # exit non-zero instead of crashing. The failure has to be the expected ones: a
+      # crash would either print no JSON or a different set of failed checks.
+      - name: doctor fails only on the expected checks
+        run: |
+          set +e
+          node src/cli.js doctor --json > doctor.json
+          code=$?
+          set -e
+          cat doctor.json
+          test "$code" -eq 1
+          node -e "
+            const r = require('./doctor.json');
+            const bad = r.filter((c) => !c.ok).map((c) => c.name).sort();
+            const expected = ['hook path resolves', 'hooks installed', 'transcripts readable'].sort();
+            if (JSON.stringify(bad) !== JSON.stringify(expected)) process.exit(1);
+          "
       - name: hook exits 0 silently on empty input
         run: echo '' | node src/hook.js --event post
       - name: hook cannot break the session on invalid JSON

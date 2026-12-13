@@ -16,6 +16,9 @@ const ERROR_PATTERNS = [
   /\bnpm ERR!/,
   /\berror TS\d+/,
   /\bHTTP\/[\d.]+"\s+[45]\d\d/,
+  // Claude Code wraps tool failures in this tag; Edit failures often arrive without
+  // is_error, so the wrapper itself has to count as an error signal.
+  /<tool_use_error>/,
 ];
 
 // Source lines mention ImportError, DataError and friends without being an error,
@@ -44,7 +47,9 @@ export function looksLikeError(text) {
 const EXIT_ONLY = /^exit code \d+$/i;
 
 export function firstErrorLine(text) {
-  const lines = String(text).replace(ANSI, '').split(/\r?\n/);
+  // The hook runs on every tool call, so the scan is capped: a Read result can be a
+  // whole file and firstErrorLine would otherwise split and regex it line by line.
+  const lines = String(text).replace(ANSI, '').slice(0, 64 * 1024).split(/\r?\n/);
 
   // A Python traceback opens with "Traceback..." and names the exception on its last
   // line, with source lines in between; scan from the bottom so source is never picked.
@@ -87,8 +92,11 @@ function maskPaths(s) {
   s = s.replace(/(^|[\s'"`(=])(?:\/[\w.@-]+){2,}/g, '$1<path>');
   // Relative paths carry no drive letter: Windows `src\a\b.ts` and POSIX
   // `src/a/b.ts` are the same file and must produce the same key.
-  s = s.replace(/(?:[\w.@-]+\\)+[\w.@-]+/g, '<path>');
-  s = s.replace(/(?:[\w.@-]+\/){2,}[\w.@-]+/g, '<path>');
+  // Both forms keep the same separator count and require an extension: without the
+  // extension the rule would mask prose like `and/or`, and with different counts
+  // `src\a.ts` and `src/a.ts` would key differently on the two platforms.
+  s = s.replace(/(?:[\w.@-]+\\)+[\w.@-]+\.[a-z0-9]+/gi, '<path>');
+  s = s.replace(/(?:[\w.@-]+\/)+[\w.@-]+\.[a-z0-9]+/gi, '<path>');
   return s;
 }
 

@@ -77,6 +77,14 @@ test('uninstall with nothing of ours leaves settings.json untouched', () => {
   assert.equal(fs.statSync(file).mtimeMs, mtime);
 });
 
+test('install keeps a foreign hook that was already there', () => {
+  const file = freshSettings({ hooks: { PostToolUse: [FOREIGN] } });
+  installHooks();
+  const after = read(file);
+  assert.equal(after.hooks.PostToolUse.length, 2, 'ours is appended, the foreign entry stays');
+  assert.deepEqual(after.hooks.PostToolUse[0], FOREIGN);
+});
+
 test('install --dry-run does not create settings.json', () => {
   const file = freshSettings();
   const result = installHooks({ dryRun: true });

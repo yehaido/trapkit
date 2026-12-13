@@ -3,6 +3,8 @@
 import '../test-support/isolate.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -46,4 +48,15 @@ test('hook exits 0 on invalid JSON', () => {
   const r = runHook('post', 'not-json');
   assert.equal(r.status, 0);
   assert.equal(r.stdout.trim(), '');
+});
+
+test('pre hook asks before touching a directory', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trapkit-dir-'));
+  const r = runHook('pre', {
+    tool_name: 'Read',
+    tool_input: { file_path: dir },
+    tool_response: { is_error: false, content: '' },
+  });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /"permissionDecision":"ask"/);
 });

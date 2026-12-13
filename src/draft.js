@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DATA_DRAFTS, DATA_REJECTED, DATA_TRAPS, ensureDir, writeText } from './paths.js';
 import { redactPaths } from './fingerprint.js';
+import { trapIdFor } from './store.js';
 
 // Rejected fingerprints bundled with the package are read-only history; the ones the
 // user rejects are written to DATA_REJECTED.
@@ -76,6 +77,14 @@ function buildWrongPaths(candidate) {
   return [`${attempts.length} consecutive ${tools[0]} attempts on the same target, none of them worked${tail}`];
 }
 
+// The id comes from the command line and is joined into a path, so it is whitelisted
+// before any read/write/unlink.
+function draftPath(id) {
+  // No dots or separators: `../` must not be able to leave DATA_DRAFTS.
+  if (!/^draft-[\w-]+$/i.test(String(id))) throw new Error(`invalid draft id: ${id}`);
+  return path.join(DATA_DRAFTS, `${id}.json`);
+}
+
 export function draftFromCandidates(candidates, opts = {}) {
   const minConf = opts.minConf ?? 0.6;
   const limit = opts.limit ?? 10;
@@ -121,12 +130,14 @@ export function draftFromCandidates(candidates, opts = {}) {
 }
 
 export function approveDraft(id, exit, scope = 'repo') {
-  const src = path.join(DATA_DRAFTS, `${id}.json`);
+  const src = draftPath(id);
   if (!fs.existsSync(src)) throw new Error(`draft not found: ${src}`);
   if (!exit) throw new Error('--exit is required: a trap without an exit just sends the agent down another wrong path');
 
   const trap = JSON.parse(fs.readFileSync(src, 'utf8'));
-  trap.id = trap.id.replace(/^draft-/, 'trap-');
+  // Same id as promote() and trap_new(): same fingerprint, same file name, no duplicate
+  // traps when a dead end arrives through two paths.
+  trap.id = trapIdFor(trap.trigger || []);
   trap.correct_exit = exit;
   trap.status = 'active';
   trap.scope = scope;
@@ -139,7 +150,10 @@ export function approveDraft(id, exit, scope = 'repo') {
   delete trap.needs_exit;
   trap.updated_at = new Date().toISOString();
 
-  const dest = path.join(DATA_TRAPS, `${id}.json`);
+  const dest = path.join(DATA_TRAPS, `${trap.id}.json`);
+  if (fs.existsSync(dest)) {
+    throw new Error(`trap ${trap.id} already exists at ${dest}; remove it before approving this draft again`);
+  }
   ensureDir(DATA_TRAPS);
   writeText(dest, `${JSON.stringify(trap, null, 2)}\n`);
   fs.unlinkSync(src);
@@ -147,7 +161,7 @@ export function approveDraft(id, exit, scope = 'repo') {
 }
 
 export function rejectDraft(id, reason) {
-  const src = path.join(DATA_DRAFTS, `${id}.json`);
+  const src = draftPath(id);
   if (!fs.existsSync(src)) throw new Error(`draft not found: ${src}`);
 
   const draft = JSON.parse(fs.readFileSync(src, 'utf8'));
@@ -172,8 +186,14 @@ export function rejectDraft(id, reason) {
 
 export function listDrafts() {
   if (!fs.existsSync(DATA_DRAFTS)) return [];
-  return fs
-    .readdirSync(DATA_DRAFTS)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => JSON.parse(fs.readFileSync(path.join(DATA_DRAFTS, f), 'utf8')));
+  const drafts = [];
+  for (const f of fs.readdirSync(DATA_DRAFTS).filter((x) => x.endsWith('.json'))) {
+    try {
+      drafts.push(JSON.parse(fs.readFileSync(path.join(DATA_DRAFTS, f), 'utf8')));
+    } catch (err) {
+      // One half-written draft must not take `drafts` and `reject --all` down with it.
+      process.stderr.write(`[trapkit] skip draft ${f}: ${err.message}\n`);
+    }
+  }
+  return drafts;
 }

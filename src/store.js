@@ -6,6 +6,10 @@ import { fingerprint } from './fingerprint.js';
 import { DATA_ROOT, DATA_TRAPS, STATS_FILE, ensureDir, writeText } from './paths.js';
 
 export const MATCH_THRESHOLD = 0.5;
+// Fuzzy fingerprint matching: masking paths and positions removes the noise that used to
+// keep unrelated errors apart, so the bar has to be high. 0.75 keeps a reworded version
+// of the same error (>=0.85) and rejects a different module name in the same sentence.
+const FUZZY_MIN = 0.75;
 
 const OUTCOMES = new Set(['hit', 'wrong', 'miss']);
 
@@ -40,7 +44,9 @@ function readStats() {
 }
 
 export function loadTraps(cwd = process.cwd()) {
-  const traps = [];
+  // One trap per id: a user copy in DATA_TRAPS must shadow the bundled one instead of
+  // being merged next to it, otherwise `report(id)` always lands on the package copy.
+  const byId = new Map();
   const stats = readStats();
   for (const dir of trapDirs(cwd)) {
     let entries;
@@ -62,13 +68,13 @@ export function loadTraps(cwd = process.cwd()) {
             if (st[key] !== undefined) trap[key] = st[key];
           }
         }
-        traps.push(trap);
+        byId.set(trap.id, trap);
       } catch (err) {
         process.stderr.write(`[trapkit] skip ${file}: ${err.message}\n`);
       }
     }
   }
-  return traps;
+  return [...byId.values()];
 }
 
 export function writeTrap(trap, file) {
@@ -137,7 +143,7 @@ export function score(trap, ctx) {
         reasons.push('fingerprint:exact');
       } else {
         const j = jaccard(tokenSet(trigger.value), tokenSet(fp.key));
-        if (j >= 0.55) {
+        if (j >= FUZZY_MIN) {
           s += Math.min(0.8, 0.4 + (j - 0.55) * 1.4);
           reasons.push(`fingerprint:fuzzy ${j.toFixed(2)}`);
         } else if (
