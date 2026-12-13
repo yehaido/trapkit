@@ -1,0 +1,31 @@
+{
+  "id": "trap-1a16da",
+  "status": "active",
+  "kind": "runtime",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "EISDIR|EISDIR: illegal operation on a directory, read '<path>'"
+    },
+    {
+      "type": "path_is_dir",
+      "value": true
+    }
+  ],
+  "symptom": "EISDIR: illegal operation on a directory, read '<path>'",
+  "wrong_paths": [
+    "Two consecutive Read calls on the same path, neither of which worked"
+  ],
+  "correct_exit": "Read only reads files: confirm with Glob or ls whether the path is a directory or a file, list the directory and read the file. On Windows a folder and a file can share the same name, which makes this easy to miss.",
+  "evidence": {
+    "commit": null,
+    "transcript": null
+  },
+  "ecosystem": null,
+  "confidence": 0.85,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public",
+  "created_at": "2026-12-12T10:15:15.611Z",
+  "updated_at": "2026-12-12T10:15:23.340Z"
+}

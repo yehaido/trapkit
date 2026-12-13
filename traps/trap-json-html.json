@@ -1,0 +1,22 @@
+{
+  "id": "trap-json-html",
+  "kind": "runtime",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "SyntaxError|SyntaxError: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON"
+    }
+  ],
+  "symptom": "Unexpected token '<' while parsing an API response: the body is HTML, not JSON",
+  "wrong_paths": [
+    "Wrapping JSON.parse in try/catch and returning a default → the real API failure is swallowed and only shows up in production",
+    "Hard-coding the response as a mock → the local run passes and the real environment still fails"
+  ],
+  "correct_exit": "Check response.status and content-type first: a non-200 or text/html means a 404, a login page or a proxy interstitial, so inspect baseURL, authentication and the reverse proxy instead of parsing HTML as JSON.",
+  "evidence": { "commit": null, "transcript": null },
+  "ecosystem": null,
+  "confidence": 0.9,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public"
+}

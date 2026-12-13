@@ -1,0 +1,14 @@
+{
+  "id": "draft-5bb6df",
+  "status": "rejected",
+  "kind": "runtime",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "generic|deepseek-v#-pro[#M] is temporarily unavailable, so auto mode cannot determine the safety of Edit right now. Wait briefly and then try this action again. If it keeps failing, contin"
+    }
+  ],
+  "occurrences": 3,
+  "rejected_reason": "Transient model unavailability. Backing off and retrying is the correct behaviour here, so it is not a dead end.",
+  "rejected_at": "2026-12-12T10:17:32.094Z"
+}

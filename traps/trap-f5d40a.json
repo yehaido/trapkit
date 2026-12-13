@@ -1,0 +1,41 @@
+{
+  "id": "trap-f5d40a",
+  "kind": "tooling",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "generic|<tool_use_error>String to replace not found in file."
+    },
+    {
+      "type": "error_fingerprint",
+      "value": "generic|<tool_use_error>Found # matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please prov"
+    },
+    {
+      "type": "error_fingerprint",
+      "value": "generic|<tool_use_error>File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.</tool_use_error>"
+    },
+    {
+      "type": "error_fingerprint",
+      "value": "generic|<tool_use_error>No changes to make: old_string and new_string are exactly the same.</tool_use_error>"
+    },
+    { "type": "symbol", "value": "String to replace not found in file" }
+  ],
+  "symptom": "Edit/Write guesses the target text: the string is missing, matches in several places, the file changed underneath, or old_string equals new_string",
+  "wrong_paths": [
+    "Nudging whitespace or indentation inside old_string and retrying → it still does not match, usually burning another 3 to 5 rounds",
+    "Turning on replace_all as soon as the error reports N matches → rewrites every identical snippet and damages unrelated code",
+    "Writing again after a linter or the user changed the file → overwrites their edit and swallows the conflict"
+  ],
+  "correct_exit": "Read before every replace: fetch the current text of the target with Read or Grep, then make the smallest edit that does the job. For repeated snippets include enough context (one line either side) to make old_string unique, and use replace_all only when every occurrence really must change. If the file was modified since it was read, Read it again instead of writing from memory. Identical old_string and new_string means the edit is a no-op: either it is unnecessary or it targets the wrong place.",
+  "evidence": {
+    "commit": null,
+    "transcript": null
+  },
+  "ecosystem": null,
+  "confidence": 0.89,
+  "hits": 3,
+  "false_positives": 0,
+  "scope": "public",
+  "created_at": "2026-12-12T09:56:13.056Z",
+  "updated_at": "2026-12-12T10:15:00.000Z"
+}

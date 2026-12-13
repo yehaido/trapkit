@@ -1,0 +1,23 @@
+node_modules/
+package-lock.json
+
+# scan output: absolute paths, file fragments and session ids from this machine
+candidates.json
+
+# runtime event log (legacy checkout location; new logs are written to
+# TRAPKIT_HOME/events.jsonl or ~/.trapkit/events.jsonl)
+.trapkit/
+
+# unapproved drafts now live in the user data root (~/.trapkit/drafts), not here;
+# the pattern is kept so an old checkout cannot accidentally commit them
+drafts/*.json
+
+# bundled rejected/ is read-only history: it records errors judged not to be dead
+# ends. New rejections go to ~/.trapkit/rejected (fingerprint and reason only).
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

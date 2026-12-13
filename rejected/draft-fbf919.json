@@ -1,0 +1,14 @@
+{
+  "id": "draft-fbf919",
+  "status": "rejected",
+  "kind": "runtime",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "generic|deepseek-v#-pro[#M] is temporarily unavailable, so auto mode cannot determine the safety of Bash right now. Wait briefly and then try this action again. If it keeps failing, contin"
+    }
+  ],
+  "occurrences": 17,
+  "rejected_reason": "Same as above: a transient failure is not a dead end, and a trap here would teach the agent to give up instead of retrying.",
+  "rejected_at": "2026-12-12T10:17:32.467Z"
+}

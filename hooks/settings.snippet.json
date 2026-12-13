@@ -1,0 +1,27 @@
+{
+  "_comment": "Do not copy absolute paths from another machine. Run `node src/cli.js install --dry-run` to see what will be written, then `node src/cli.js install`; `node src/cli.js uninstall` removes it again. The structure below is what install generates.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event post"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"<node>/node.exe\" \"<trapkit>/src/hook.js\" --event pre"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "draft-e24891",
+  "status": "rejected",
+  "kind": "runtime",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "generic|The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and "
+    }
+  ],
+  "occurrences": 6,
+  "rejected_reason": "The user declined the tool call. That is a human decision, not a dead end.",
+  "rejected_at": "2026-12-12T10:17:32.790Z"
+}

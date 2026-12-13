@@ -1,0 +1,19 @@
+{
+  "id": "trap-windows-eperm",
+  "kind": "tooling",
+  "trigger": [
+    { "type": "error_fingerprint", "value": "EPERM|npm ERR! code EPERM" }
+  ],
+  "symptom": "On Windows, npm install fails with EPERM / EBUSY while renaming or unlinking inside node_modules",
+  "wrong_paths": [
+    "Running npm install again → the handle was never released, so the failure repeats exactly",
+    "Deleting node_modules outright → the same permission block applies and the delete can stop halfway"
+  ],
+  "correct_exit": "First confirm that no node, electron or editor indexer process holds node_modules (Process Explorer, or `tasklist | findstr node`) and close it. If the project sits on another drive or antivirus locks the files, move it back to the working drive and install there.",
+  "evidence": { "commit": null, "transcript": null },
+  "ecosystem": null,
+  "confidence": 0.85,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public"
+}

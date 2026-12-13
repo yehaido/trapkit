@@ -1,0 +1,41 @@
+{
+  "name": "trapkit",
+  "version": "0.1.0",
+  "description": "Negative memory for coding agents: traps, not tips. Blocks proven dead ends so an agent doesn't walk into them twice.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "trapkit": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "traps",
+    "hooks",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "test:unit": "node --test test/fingerprint.test.js test/store.test.js test/draft.test.js test/preempt.test.js",
+    "test:fixtures": "node --test test/matching.test.js",
+    "doctor": "node src/cli.js doctor",
+    "verify": "node src/cli.js verify",
+    "bench": "node src/cli.js bench",
+    "scan": "node src/cli.js scan",
+    "replay": "node src/cli.js replay",
+    "list": "node src/cli.js list",
+    "mcp": "node src/mcp.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "claude-code",
+    "mcp",
+    "negative-memory",
+    "hooks",
+    "observability"
+  ]
+}

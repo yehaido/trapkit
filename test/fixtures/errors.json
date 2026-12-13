@@ -1,0 +1,37 @@
+[
+  {
+    "expect": "trap-1a16da",
+    "tool": "Read",
+    "error": "EISDIR: illegal operation on a directory, read '<path>'"
+  },
+  {
+    "expect": "trap-remote-disconnected",
+    "tool": "Bash",
+    "error": "Exit code 1\nTraceback (most recent call last):\n...\n  File \"<path>\", line 651, in request\n    resp = self.send(prep, **send_kwargs)\n  File \"<path>\", line 784, in send\n    r = adapter.send(request, **kwargs)\n  File \"<path>\", line 711, in send\n    raise ConnectionError(err, request=request)\nrequests.exceptions.ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"
+  },
+  {
+    "expect": "trap-python-gbk",
+    "tool": "Bash",
+    "error": "Exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 23, in <module>\n    print(f'\\u2705 {name} found')\n    ~~~~~^^^^^^^^^^^^^^^^^^^^\nUnicodeEncodeError: 'gbk' codec can't encode character '\\u2705' in position 0: illegal multibyte sequence"
+  },
+  {
+    "expect": null,
+    "tool": "Bash",
+    "error": "Exit code 1\nTraceback (most recent call last):\n...\n        discard_cookies=discard_cookies,\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"<path>\", line 739, in _request_once\n    raise error(str(e), e.code, rsp) from e\ncurl_cffi.requests.exceptions.ConnectionError: Failed to perform, curl: (56) Connection closed abruptly. See https:/<path> first for more details."
+  },
+  {
+    "expect": null,
+    "tool": "Bash",
+    "error": "Exit code 1\nLoaded config from: <path>\n...\n  File \"<path>\", line 851, in <module>\n    main()\n    ~~~~^^\n  File \"<path>\", line 559, in main\n    sym_config = _make_config(symbols)\n                 ^^^^^^^^^^^^\nUnboundLocalError: cannot access local variable '_make_config' where it is not associated with a value"
+  },
+  {
+    "expect": null,
+    "tool": "Bash",
+    "error": "Exit code 1\nTraceback (most recent call last):\n...\n                      ~~~~^^^^^^^\n  File \"<path>\", line 512, in _format_action\n    help_text = self._expand_help(action)\n  File \"<path>\", line 602, in _expand_help\n    return self._get_help_string(action) % params\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~\nTypeError: %o format: an integer is required, not dict"
+  },
+  {
+    "expect": "trap-f5d40a",
+    "tool": "Edit",
+    "error": "<tool_use_error>Found 2 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString:             f.write(report)\n\n    return report</tool_use_error>"
+  }
+]

@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+// Zero-dependency MCP stdio server speaking newline-delimited JSON-RPC 2.0.
+// Four tools are exposed; trap_check returns at most one match.
+import crypto from 'node:crypto';
+import { bestMatch, loadTraps, report, writeTrap } from './store.js';
+import { fingerprint, shortKey } from './fingerprint.js';
+
+const SERVER = { name: 'trapkit', version: '0.1.0' };
+
+const TOOLS = [
+  {
+    name: 'trap_check',
+    description:
+      'Check the trap library before acting. Pass the error text, file path, symbol or command; at most one trap is returned with its wrong paths and the exit that works. An empty result means nothing matched — do not retry.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        error: { type: 'string', description: 'Error text returned by the tool (first few lines, verbatim)' },
+        file: { type: 'string', description: 'Path being edited or read' },
+        symbol: { type: 'string', description: 'Function, class or command involved' },
+        command: { type: 'string', description: 'Shell command about to run' },
+      },
+    },
+  },
+  {
+    name: 'trap_report',
+    description:
+      'Report the outcome of the last trap: hit = the dead end was actually avoided, wrong = the match was a false positive, miss = it did not fire. Adjusts confidence.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trap_id: { type: 'string' },
+        outcome: { type: 'string', enum: ['hit', 'wrong', 'miss'] },
+      },
+      required: ['trap_id', 'outcome'],
+    },
+  },
+  {
+    name: 'trap_new',
+    description:
+      'Write a trap by hand. correct_exit is required: recording only what not to do sends the agent down another wrong path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        symptom: { type: 'string', description: 'Symptom, one line' },
+        correct_exit: { type: 'string', description: 'The exit that works (required)' },
+        wrong_paths: { type: 'array', items: { type: 'string' }, description: 'Known wrong paths, each with why it fails' },
+        error_sample: { type: 'string', description: 'One real error message, used to build the fingerprint' },
+        symbol: { type: 'string' },
+        path_glob: { type: 'string' },
+        kind: { type: 'string', enum: ['runtime', 'api', 'tooling', 'data', 'env'] },
+        ecosystem: { type: 'string', description: 'e.g. typescript@5; the trap will not match on another version' },
+        scope: { type: 'string', enum: ['repo', 'org', 'public'] },
+      },
+      required: ['symptom', 'correct_exit'],
+    },
+  },
+  {
+    name: 'trap_list',
+    description: 'List every trap with its hit and false-positive counts.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['repo', 'org', 'public'] },
+        limit: { type: 'number' },
+      },
+    },
+  },
+];
+
+function text(value) {
+  return { content: [{ type: 'text', text: value }] };
+}
+
+function formatHit(hit) {
+  const t = hit.trap;
+  const lines = [
+    `HIT ${t.id} · score ${hit.score.toFixed(2)} · ${hit.reasons.join(', ')}`,
+    `symptom: ${t.symptom}`,
+  ];
+  if (Array.isArray(t.wrong_paths) && t.wrong_paths.length) {
+    lines.push('do not:');
+    for (const p of t.wrong_paths) lines.push(`  - ${p}`);
+  }
+  lines.push(`instead: ${t.correct_exit}`);
+  const ev = t.evidence || {};
+  if (ev.commit || ev.transcript) lines.push(`evidence: ${[ev.commit, ev.transcript].filter(Boolean).join(' ')}`);
+  lines.push('(if this is wrong, call trap_report with outcome=wrong)');
+  return lines.join('\n');
+}
+
+async function callTool(name, args = {}) {
+  if (name === 'trap_check') {
+    const hit = bestMatch({
+      error: args.error,
+      file: args.file,
+      symbol: args.symbol,
+      command: args.command,
+    });
+    if (!hit) return text('(no trap matched)');
+    return text(formatHit(hit));
+  }
+
+  if (name === 'trap_report') {
+    const t = report(args.trap_id, args.outcome);
+    return text(`${t.id} → ${args.outcome}, hits=${t.hits} wrong=${t.false_positives} conf=${t.confidence}`);
+  }
+
+  if (name === 'trap_new') {
+    if (!args.correct_exit) return { content: [{ type: 'text', text: 'correct_exit is required' }], isError: true };
+    const trigger = [];
+    if (args.error_sample) trigger.push({ type: 'error_fingerprint', value: fingerprint(args.error_sample).key });
+    if (args.symbol) trigger.push({ type: 'symbol', value: args.symbol });
+    if (args.path_glob) trigger.push({ type: 'path_glob', value: args.path_glob });
+    if (!trigger.length) {
+      return { content: [{ type: 'text', text: 'provide at least one of error_sample / symbol / path_glob' }], isError: true };
+    }
+    const trap = {
+      id: `trap-${crypto.createHash('sha1').update(JSON.stringify(trigger)).digest('hex').slice(0, 6)}`,
+      kind: args.kind || 'runtime',
+      trigger,
+      symptom: args.symptom,
+      wrong_paths: args.wrong_paths || [],
+      correct_exit: args.correct_exit,
+      evidence: { commit: null, transcript: null },
+      ecosystem: args.ecosystem || null,
+      confidence: 0.8,
+      hits: 0,
+      false_positives: 0,
+      scope: args.scope || 'repo',
+      created_at: new Date().toISOString(),
+    };
+    const file = writeTrap(trap);
+    return text(`wrote ${file}\n${trap.id} ${shortKey(trigger[0].value)}`);
+  }
+
+  if (name === 'trap_list') {
+    let traps = loadTraps();
+    if (args.scope) traps = traps.filter((t) => (t.scope || 'repo') === args.scope);
+    traps = traps.slice(0, args.limit || 50);
+    if (!traps.length) return text('(empty)');
+    const lines = traps.map(
+      (t) => `${t.id} conf=${t.confidence} ${t.hits || 0}hit/${t.false_positives || 0}wrong\n  ${t.symptom}`,
+    );
+    return text(lines.join('\n'));
+  }
+
+  return { content: [{ type: 'text', text: `unknown tool: ${name}` }], isError: true };
+}
+
+function reply(id, result) {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`);
+}
+function fail(id, code, message) {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } })}\n`);
+}
+
+async function handle(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.id === undefined || msg.id === null) return; // notifications such as initialized get no reply
+
+  switch (msg.method) {
+    case 'initialize':
+      return reply(msg.id, {
+        protocolVersion: (msg.params && msg.params.protocolVersion) || '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: SERVER,
+      });
+    case 'tools/list':
+      return reply(msg.id, { tools: TOOLS });
+    case 'tools/call': {
+      const params = msg.params || {};
+      try {
+        const result = await callTool(params.name, params.arguments || {});
+        return reply(msg.id, result);
+      } catch (err) {
+        return reply(msg.id, { content: [{ type: 'text', text: err.message }], isError: true });
+      }
+    }
+    case 'ping':
+      return reply(msg.id, {});
+    default:
+      return fail(msg.id, -32601, `unknown method: ${msg.method}`);
+  }
+}
+
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx;
+  while ((idx = buffer.indexOf('\n')) >= 0) {
+    const line = buffer.slice(0, idx).trim();
+    buffer = buffer.slice(idx + 1);
+    if (!line) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch (err) {
+      process.stderr.write(`[trapkit] bad json: ${err.message}\n`);
+      continue;
+    }
+    handle(parsed).catch((err) => process.stderr.write(`[trapkit] ${err.message}\n`));
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+process.stderr.write('[trapkit] mcp server ready\n');

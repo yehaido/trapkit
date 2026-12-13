@@ -1,0 +1,22 @@
+{
+  "id": "trap-ts-module-not-found",
+  "kind": "tooling",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "generic|error TS#: Cannot find module '@acme/ui' or its corresponding type declarations."
+    }
+  ],
+  "symptom": "tsc reports TS2307: Cannot find module while the import statement looks correct",
+  "wrong_paths": [
+    "Adding @ts-ignore on the import → hides the real resolution failure until bundling",
+    "Declaring the types in a global .d.ts → the compiler goes quiet while the runtime still cannot find it"
+  ],
+  "correct_exit": "Check three things in order: whether package.json exports or types declares that entry point, whether tsconfig moduleResolution matches how the package is imported (bundler → node16), and whether the workspace package in the monorepo has been built with dist and .d.ts.",
+  "evidence": { "commit": null, "transcript": null },
+  "ecosystem": "typescript@5",
+  "confidence": 0.85,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public"
+}

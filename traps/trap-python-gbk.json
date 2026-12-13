@@ -1,0 +1,22 @@
+{
+  "id": "trap-python-gbk",
+  "kind": "env",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "UnicodeEncodeError|UnicodeEncodeError: 'gbk' codec can't encode character '\\u#' in position #: illegal multibyte sequence"
+    }
+  ],
+  "symptom": "On Windows, Python fails with 'gbk' codec can't encode when stdout carries non-ASCII text such as CJK glyphs, a check mark or a non-breaking space",
+  "wrong_paths": [
+    "Adding errors='ignore' to print → characters disappear silently and the missing text makes the log harder to read",
+    "Rewriting all output in ASCII → treats the symptom; writing a file or reading a CSV still fails at the same spot"
+  ],
+  "correct_exit": "The root cause is stdout using the system default GBK. Set the encoding once at the entry point with sys.stdout.reconfigure(encoding='utf-8'), or run with PYTHONIOENCODING=utf-8, and pass encoding='utf-8' explicitly to open() instead of relying on the locale default.",
+  "evidence": { "commit": null, "transcript": null },
+  "ecosystem": "python@3",
+  "confidence": 0.9,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public"
+}

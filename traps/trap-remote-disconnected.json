@@ -1,0 +1,23 @@
+{
+  "id": "trap-remote-disconnected",
+  "kind": "api",
+  "trigger": [
+    {
+      "type": "error_fingerprint",
+      "value": "ConnectionError|requests.exceptions.ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"
+    },
+    { "type": "symbol", "value": "RemoteDisconnected" }
+  ],
+  "symptom": "A request fails with Connection aborted / RemoteDisconnected and looks like ordinary network noise",
+  "wrong_paths": [
+    "Retrying immediately on the same Session → the pooled connection is already dead, so the retry fails the same way",
+    "Raising the retry count from 3 to 10 → adds load on the peer and turns rate limiting into a ban"
+  ],
+  "correct_exit": "Separate a proxy or VPN cut from an expired server keep-alive: send a single probe request from a fresh Session. Then retry only idempotent requests, with exponential backoff and explicit connect/read timeouts; never auto-retry non-idempotent ones.",
+  "evidence": { "commit": null, "transcript": null },
+  "ecosystem": "python@3",
+  "confidence": 0.85,
+  "hits": 0,
+  "false_positives": 0,
+  "scope": "public"
+}

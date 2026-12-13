@@ -1,0 +1,26 @@
+{
+  "include": ["test/**/*.js"],
+  "exclude": ["test/fixtures/**", ".opencodereview/**"],
+  "rules": [
+    {
+      "path": "src/**/*.js",
+      "rule": "trapkit review checklist:\n- Zero runtime dependencies and no network calls: flag any new import outside node: builtins or any fetch/http/socket use.\n- The hook is on the critical path of every agent tool call: it must never throw, never exit non-zero, must cap stdin size, and must not let a slow regex or file I/O block for long.\n- User data must not be written into the package directory: traps, drafts, stats and logs belong under ~/.trapkit or TRAPKIT_HOME, never inside node_modules or the git checkout.\n- The library must survive an upgrade and a read-only install: flag writes that assume the package directory is writable.\n- Cross-machine stability: any normalization/fingerprint path must produce the same key on Windows and POSIX, and for the same error embedded at different offsets.\n- Matching must not fire on weak triggers alone: a command_pattern or path_glob inferred from history must not be enough to cross the 0.5 threshold without the primary error_fingerprint when one exists.\n- Any unvalidated path join with a user-supplied id, and any JSON.parse of local files, needs a guard that keeps the CLI from a raw stack trace.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "test/**/*.js",
+      "rule": "Assertions should lock behaviour that the product promises: cross-platform fingerprint parity, hook/uninstall safety for unrelated hooks, matcher false-positive guards, scan recall for long tool output, CLI argument parsing, and draft approve naming. Flag tests that only exercise pure helpers while the risky modules (hook.js, install.js, mcp.js, cli.js) stay untested.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "traps/**/*.json",
+      "rule": "Each trap must (1) fail deterministically, (2) carry a concrete correct_exit, (3) keep a trigger that is narrow enough not to fire on healthy work. Flag a command_pattern that would match routine commands on its own, and any trap whose trigger set can reach the 0.5 threshold without the error_fingerprint.",
+      "merge_system_rule": true
+    },
+    {
+      "path": ".github/workflows/*.yml",
+      "rule": "CI must exercise the risky paths: install/uninstall hook round-trip, hook stdin handling, scan on a sample transcript, and the full test suite. Flag matrix gaps (Node 18 compatibility claims without a run) and any step that swallows a failure it should surface.",
+      "merge_system_rule": true
+    }
+  ]
+}
