@@ -100,6 +100,10 @@ node src/cli.js uninstall           # removes only trapkit's entries
 
 `install` resolves the absolute `node` binary and hook path for this machine — required on Windows, where GUI-launched editors don't inherit your shell `PATH`. It claims only entries whose command points at this package's `hook.js` (absolute path, slash- and case-normalised) and leaves your `env` block alone; `uninstall` removes exactly those entries and writes nothing when it finds none. The first `settings.json.bak-trapkit` is kept, so installing twice does not overwrite the real original. If you'd rather wire it by hand, `hooks/settings.snippet.json` shows the shape.
 
+## Reviewing pull requests
+
+`.github/workflows/ocr-review.yml` runs open-code-review on every same-repo PR and posts the findings as inline review comments; if the API rejects an anchor, the whole report degrades to one summary comment. Add a repository secret `ANTHROPIC_AUTH_TOKEN`; `ANTHROPIC_BASE_URL` and `ANTHROPIC_MODEL` are optional repository variables (defaults: DeepSeek's Anthropic-compatible endpoint and `deepseek-flash`). Fork PRs are skipped, because they receive no secrets.
+
 Wire it into any MCP client:
 
 ```json
